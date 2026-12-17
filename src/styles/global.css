@@ -273,12 +273,22 @@ dd {
   padding-left: 12px;
 }
 .post-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
   margin: 0;
   font-size: clamp(18px, 1.6vw, 22px);
   font-weight: 500;
   line-height: 1.35;
   letter-spacing: -0.5px;
   overflow-wrap: anywhere;
+}
+.satire-label {
+  flex: none;
+  color: #e04545;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
 }
 .headline-link:hover {
   text-decoration: underline;

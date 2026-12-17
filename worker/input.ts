@@ -140,10 +140,123 @@ export async function createPublicationInput(
       invalid('Invalid trusted Publisher audit envelope.', 'audit');
     }
   }
-  return {
-    post: publicationIdentity(result.value),
-    audit,
-  };
+  const post = publicationIdentity(result.value);
+  const hasSatireMarker = post.source_item_id?.startsWith('satire:') === true;
+  const satireMarker = /^satire:([a-f0-9]{64})$/.exec(
+    post.source_item_id ?? '',
+  );
+  const satireHost = (() => {
+    try {
+      return post.url ? new URL(post.url).hostname : '';
+    } catch {
+      return '';
+    }
+  })();
+  const satireOutlet = [
+    'The Onion',
+    'The Beaverton',
+    'The Daily Mash',
+  ].includes(post.source);
+  const satireDomain = [
+    'theonion.com',
+    'www.theonion.com',
+    'thebeaverton.com',
+    'www.thebeaverton.com',
+    'thedailymash.co.uk',
+    'www.thedailymash.co.uk',
+  ].includes(satireHost);
+  if (
+    hasSatireMarker ||
+    (post.origin === 'auto' && (satireOutlet || satireDomain))
+  ) {
+    const allowed = new Map([
+      ['The Onion', ['theonion.com', 'www.theonion.com']],
+      ['The Beaverton', ['thebeaverton.com', 'www.thebeaverton.com']],
+      ['The Daily Mash', ['thedailymash.co.uk', 'www.thedailymash.co.uk']],
+    ]);
+    const publisherHosts = allowed.get(post.source);
+    const article = (() => {
+      try {
+        return post.url ? new URL(post.url) : null;
+      } catch {
+        return null;
+      }
+    })();
+    const image = (() => {
+      try {
+        return post.preview ? new URL(post.preview.image_url) : null;
+      } catch {
+        return null;
+      }
+    })();
+    const expectedImageHosts =
+      publisherHosts?.flatMap((host) => [
+        host,
+        host.startsWith('www.') ? host.slice(4) : `www.${host}`,
+      ]) ?? [];
+    const rawImageUrl = post.preview?.image_url ?? '';
+    const rawImageHost = expectedImageHosts.find((host) =>
+      rawImageUrl.startsWith(`https://${host}/`),
+    );
+    const rawUrl = post.url ?? '';
+    const articleHost = publisherHosts?.find((host) =>
+      rawUrl.startsWith(`https://${host}/`),
+    );
+    const rawPath = articleHost
+      ? rawUrl.slice(`https://${articleHost}`.length).split(/[?#]/, 1)[0]!
+      : '';
+    const safePath =
+      /^\/[a-z0-9][a-z0-9/-]*\/?$/i.test(rawPath) &&
+      !rawPath.split('/').some((part) => part === '.' || part === '..');
+    const expectedHash = article
+      ? Array.from(
+          new Uint8Array(
+            await crypto.subtle.digest(
+              'SHA-256',
+              new TextEncoder().encode(rawUrl.replace(/\/+$/, '')),
+            ),
+          ),
+          (byte) => byte.toString(16).padStart(2, '0'),
+        ).join('')
+      : '';
+    if (
+      !satireMarker ||
+      post.origin !== 'auto' ||
+      post.type !== 'news' ||
+      !publisherHosts ||
+      !article ||
+      !publisherHosts.includes(article.hostname) ||
+      !articleHost ||
+      !safePath ||
+      rawUrl.includes('#') ||
+      rawUrl.includes('?') ||
+      post.canonical_url !== post.url ||
+      satireMarker[1] !== expectedHash ||
+      !image ||
+      !rawImageHost ||
+      image.protocol !== 'https:' ||
+      image.username ||
+      image.password ||
+      image.port ||
+      image.search ||
+      image.hash ||
+      !expectedImageHosts.includes(image.hostname) ||
+      !/\.(?:jpe?g|png|webp)$/i.test(image.pathname) ||
+      typeof post.body !== 'string' ||
+      post.body.length < 1 ||
+      post.body.length > 160 ||
+      /[<>\u0000-\u001f\u007f]/.test(post.body) ||
+      post.embed !== null ||
+      post.references.length !== 0 ||
+      audit !== null
+    ) {
+      invalid(
+        'Satire publication does not match its verified outlet, URL, and marker.',
+        'source_item_id',
+      );
+    }
+  }
+  return { post, audit };
 }
 
 /** Backwards-compatible raw post parser for tests and local callers. */

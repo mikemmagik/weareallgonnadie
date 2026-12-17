@@ -283,6 +283,19 @@ export function renderPost(post: Post, index: number): HTMLElement {
   title.id = `post-${post.id}`;
   const original = safeUrl(post.url);
   const label = post.title?.trim() || 'Untitled transmission';
+  const isSatire =
+    post.source_item_id?.startsWith('satire:') === true ||
+    ['The Onion', 'The Beaverton', 'The Daily Mash'].includes(post.source) ||
+    (original !== null &&
+      [
+        'theonion.com',
+        'www.theonion.com',
+        'thebeaverton.com',
+        'www.thebeaverton.com',
+        'thedailymash.co.uk',
+        'www.thedailymash.co.uk',
+      ].includes(new URL(original).hostname));
+  if (isSatire) title.append(element('span', 'satire-label', 'SATIRE'));
   title.append(
     original
       ? externalLink(original, label, 'headline-link')

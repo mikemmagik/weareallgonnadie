@@ -178,6 +178,18 @@ Require bearer authentication and `Content-Type: application/json` (UTF-8 charse
 parameter permitted). Validate all content fields. Create a UUID, insertion timestamp
 and null deletion timestamp on the backend. No external fetching is required.
 
+### Curated satire posts
+
+The existing `source_item_id` carries the marker `satire:<64 lowercase hex SHA-256>`.
+The digest is SHA-256 of the UTF-8 article URL with trailing `/` characters removed.
+When that marker is used, or an `auto` post names a curated outlet/domain, the Worker
+requires `type: news`, `origin: auto`, a fixed publisher (`The Onion`, `The Beaverton`,
+or `The Daily Mash`) matching the article host, identical `url` and `canonical_url`,
+a matching digest, a same-publisher HTTPS image URL, a plain-text body of 1–160
+characters, `embed: null`, `references: []`, and no publication-audit header. Invalid
+combinations return the existing `400 VALIDATION_ERROR`; authentication, D1 quota,
+and URL/source-item deduplication are unchanged. No public Post fields are added.
+
 ```sh
 curl -X POST http://127.0.0.1:8787/api/posts \
   -H "Authorization: Bearer $API_WRITE_TOKEN" \

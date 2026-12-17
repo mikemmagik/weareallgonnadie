@@ -5,6 +5,7 @@ import type { Env } from '../worker/env.ts';
 import { canonicalizeUrl } from '../worker/url.ts';
 import { decodeCursor, encodeCursor } from '../worker/cursor.ts';
 import { CONTENT_LIMITS } from '../shared/contracts.ts';
+import { createInput } from '../worker/input.ts';
 
 const id = '5bdac05a-6f04-4bb9-a7d7-c08530c4fb12';
 function fixture(token: string | undefined = 'local-test-token') {
@@ -47,6 +48,67 @@ const headers = {
   Authorization: 'Bearer local-test-token',
   'Content-Type': 'application/json',
 };
+
+test('satire marker requires matching outlet, hash, URL and plain metadata', async () => {
+  const url = 'https://theonion.com/a-story';
+  const digest = Array.from(
+    new Uint8Array(
+      await crypto.subtle.digest('SHA-256', new TextEncoder().encode(url)),
+    ),
+    (byte) => byte.toString(16).padStart(2, '0'),
+  ).join('');
+  const post = {
+    type: 'news',
+    origin: 'auto',
+    url,
+    canonical_url: url,
+    source_item_id: `satire:${digest}`,
+    title: 'Headline',
+    source: 'The Onion',
+    preview: {
+      image_url: 'https://www.theonion.com/image.jpg',
+      alt_text: null,
+    },
+    embed: null,
+    body: 'Short plain summary.',
+    references: [],
+  };
+  const request = (value: unknown, audit?: string) =>
+    createInput(
+      new Request('https://example.com/api/posts', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(audit ? { 'X-WAAGD-Publication-Audit': audit } : {}),
+        },
+        body: JSON.stringify(value),
+      }),
+    );
+  assert.equal((await request(post)).source_item_id, `satire:${digest}`);
+  for (const invalid of [
+    { ...post, canonical_url: 'https://theonion.com/other' },
+    {
+      ...post,
+      url: 'https://theonion.com:443/a-story',
+      canonical_url: 'https://theonion.com:443/a-story',
+    },
+    {
+      ...post,
+      url: 'https://theonion.com/a/../story',
+      canonical_url: 'https://theonion.com/a/../story',
+    },
+    { ...post, source: 'Other outlet' },
+    {
+      ...post,
+      source_item_id: 'satire:broken',
+      url: 'https://example.com/a',
+      canonical_url: 'https://example.com/a',
+    },
+    { ...post, body: '<script>x</script>' },
+    { ...post, references: [{ url, title: null }] },
+  ])
+    await assert.rejects(request(invalid));
+});
 
 test('unknown API routes remain JSON; unsupported methods include Allow', async () => {
   for (const path of [
