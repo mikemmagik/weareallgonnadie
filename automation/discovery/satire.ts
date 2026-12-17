@@ -34,6 +34,8 @@ function safeUrl(
   if (
     !match ||
     !hosts.includes(match[1]!) ||
+    value.includes('?') ||
+    value.length > 2048 ||
     value.includes('#') ||
     value.includes('@') ||
     value.includes('\\')
@@ -55,8 +57,10 @@ function safeUrl(
       !url.port &&
       !url.hash &&
       (image
-        ? !match[3] && /\.(?:jpe?g|png|webp)$/i.test(rawPath)
-        : !match[3] && /^\/[a-z0-9][a-z0-9/-]*\/?$/i.test(rawPath))
+        ? /^\/(?:[\w-]+\/)*[\w-]+\.(?:jpe?g|png|webp)$/i.test(rawPath)
+        : /^\/(?!category\b|tag\b|author\b|feed\b)[a-z0-9-]+(?:\/[a-z0-9-]+)*\/?$/i.test(
+            rawPath,
+          ))
     );
   } catch {
     return false;
@@ -94,7 +98,11 @@ export function parseSatireIntent(
     !safeUrl(item.url, [host]) ||
     !safeUrl(
       item.image_url,
-      [host, host.startsWith('www.') ? host.slice(4) : `www.${host}`],
+      [
+        host,
+        host.startsWith('www.') ? host.slice(4) : `www.${host}`,
+        ...(publisher === 'The Daily Mash' ? ['cdn.thedailymash.co.uk'] : []),
+      ],
       true,
     ) ||
     !text(item.title) ||

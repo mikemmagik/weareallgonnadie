@@ -170,9 +170,9 @@ export async function createPublicationInput(
     (post.origin === 'auto' && (satireOutlet || satireDomain))
   ) {
     const allowed = new Map([
-      ['The Onion', ['theonion.com', 'www.theonion.com']],
-      ['The Beaverton', ['thebeaverton.com', 'www.thebeaverton.com']],
-      ['The Daily Mash', ['thedailymash.co.uk', 'www.thedailymash.co.uk']],
+      ['The Onion', ['theonion.com']],
+      ['The Beaverton', ['www.thebeaverton.com']],
+      ['The Daily Mash', ['www.thedailymash.co.uk']],
     ]);
     const publisherHosts = allowed.get(post.source);
     const article = (() => {
@@ -194,6 +194,8 @@ export async function createPublicationInput(
         host,
         host.startsWith('www.') ? host.slice(4) : `www.${host}`,
       ]) ?? [];
+    if (post.source === 'The Daily Mash')
+      expectedImageHosts.push('cdn.thedailymash.co.uk');
     const rawImageUrl = post.preview?.image_url ?? '';
     const rawImageHost = expectedImageHosts.find((host) =>
       rawImageUrl.startsWith(`https://${host}/`),
@@ -206,8 +208,9 @@ export async function createPublicationInput(
       ? rawUrl.slice(`https://${articleHost}`.length).split(/[?#]/, 1)[0]!
       : '';
     const safePath =
-      /^\/[a-z0-9][a-z0-9/-]*\/?$/i.test(rawPath) &&
-      !rawPath.split('/').some((part) => part === '.' || part === '..');
+      /^\/(?!category\b|tag\b|author\b|feed\b)[a-z0-9-]+(?:\/[a-z0-9-]+)*\/?$/i.test(
+        rawPath,
+      ) && !rawPath.split('/').some((part) => part === '.' || part === '..');
     const expectedHash = article
       ? Array.from(
           new Uint8Array(
@@ -234,6 +237,12 @@ export async function createPublicationInput(
       satireMarker[1] !== expectedHash ||
       !image ||
       !rawImageHost ||
+      !/^\/(?:[\w-]+\/)*[\w-]+\.(?:jpe?g|png|webp)$/i.test(
+        rawImageUrl.slice(`https://${rawImageHost}`.length),
+      ) ||
+      !post.title?.trim() ||
+      post.title.length > 300 ||
+      /[<>\u0000-\u001f\u007f]/.test(post.title) ||
       image.protocol !== 'https:' ||
       image.username ||
       image.password ||

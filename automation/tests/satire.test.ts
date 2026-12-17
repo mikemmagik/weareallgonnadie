@@ -17,6 +17,22 @@ const intent = {
     .digest('hex'),
 };
 const now = new Date('2026-12-18T01:00:00Z');
+test('only the Mash can use its publisher CDN', () => {
+  const article = 'https://www.thedailymash.co.uk/news/ai';
+  const image_url = 'https://cdn.thedailymash.co.uk/2026/robot_1.jpg';
+  const mash = {
+    ...intent,
+    publisher: 'The Daily Mash',
+    url: article,
+    image_url,
+    intent_id: createHash('sha256').update(article).digest('hex'),
+  };
+  assert.equal(parseSatireIntent(mash, now).preview?.image_url, image_url);
+  assert.throws(() => parseSatireIntent({ ...intent, image_url }, now));
+  assert.throws(() =>
+    parseSatireIntent({ ...mash, image_url: image_url + '?' }, now),
+  );
+});
 test('converts an exact fresh intent into the ordinary auto news post', () => {
   assert.deepEqual(
     parseSatireIntent(
