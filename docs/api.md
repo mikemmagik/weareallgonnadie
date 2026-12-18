@@ -183,7 +183,7 @@ and null deletion timestamp on the backend. No external fetching is required.
 The existing `source_item_id` carries the marker `satire:<64 lowercase hex SHA-256>`.
 The digest is SHA-256 of the UTF-8 article URL with trailing `/` characters removed.
 When that marker is used, or an `auto` post names a curated outlet/domain, the Worker
-requires `type: news`, `origin: auto`, a fixed publisher (`The Onion`, `The Beaverton`,
+requires `type: news`, `origin: auto`, a fixed publisher (`The Onion`
 or `The Daily Mash`) matching the article host, identical `url` and `canonical_url`,
 a matching digest, a same-publisher HTTPS image URL, a plain-text body of 1–160
 characters, `embed: null`, `references: []`, and no publication-audit header. Invalid

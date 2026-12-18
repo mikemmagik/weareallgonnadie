@@ -3,7 +3,6 @@ import type { CreatePostInput } from '../../shared/contracts.ts';
 
 const outlets = {
   'The Onion': 'theonion.com',
-  'The Beaverton': 'www.thebeaverton.com',
   'The Daily Mash': 'www.thedailymash.co.uk',
 } as const;
 type Outlet = keyof typeof outlets;

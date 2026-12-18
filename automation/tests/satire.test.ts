@@ -17,6 +17,21 @@ const intent = {
     .digest('hex'),
 };
 const now = new Date('2026-12-18T01:00:00Z');
+test('retired outlet cannot enter the auto importer even with a valid digest', () => {
+  const retired = 'https://www.thebeaverton.com/story';
+  assert.throws(() =>
+    parseSatireIntent(
+      {
+        ...intent,
+        url: retired,
+        publisher: 'The Beaverton',
+        image_url: retired + '.jpg',
+        intent_id: createHash('sha256').update(retired).digest('hex'),
+      },
+      now,
+    ),
+  );
+});
 test('only the Mash can use its publisher CDN', () => {
   const article = 'https://www.thedailymash.co.uk/news/ai';
   const image_url = 'https://cdn.thedailymash.co.uk/2026/robot_1.jpg';

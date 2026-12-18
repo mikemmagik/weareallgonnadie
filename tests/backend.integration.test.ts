@@ -29,7 +29,10 @@ import {
 import type { PublicationIntent } from '../automation/core/intent.ts';
 import { Publisher, State } from '../automation/core/state.ts';
 import { acceptDiscoveryPublicationIntent } from '../automation/discovery/ingress.ts';
-import { handleUpdate } from '../automation/telegram/handler.ts';
+import {
+  handleOpenClawTelegramInbound,
+  handleUpdate,
+} from '../automation/telegram/handler.ts';
 import { runDiscovery } from '../automation/discovery/run.ts';
 import { runChangelog } from '../automation/changelog/run.ts';
 import { encodeCursor } from '../worker/cursor.ts';
@@ -1548,6 +1551,29 @@ test(
           );
           assert.match(redelivery!.text, /^PUBLISHED/);
           assert.match(redelivery!.text, new RegExp(id));
+          await publisher.setPaused('auto', true);
+          const manual = async () =>
+            handleOpenClawTelegramInbound(
+              {
+                channel: 'telegram',
+                direct: true,
+                senderId: '123',
+                messageId: 6001,
+                providerUpdate: 6001,
+                content: 'https://theonion.com/owner-choice',
+              },
+              new Set(['123']),
+              publisher,
+              metadata,
+            );
+          const sent = await manual();
+          assert.match(sent!.text, /^PUBLISHED/);
+          const manualId = sent!.text.match(/post=([0-9a-f-]+)/)![1]!;
+          const ownerPost = (await api<Post>(`/${manualId}`)).data;
+          assert.equal(ownerPost.origin, 'telegram');
+          assert.equal(ownerPost.url, 'https://theonion.com/owner-choice');
+          assert.match((await manual())!.text, new RegExp(manualId));
+          await publisher.setPaused('auto', false);
           const denied = await api(`/${id}`, { method: 'DELETE' });
           assert.equal(denied.status, 401);
           const deletion = await handleUpdate(

@@ -171,7 +171,6 @@ export async function createPublicationInput(
   ) {
     const allowed = new Map([
       ['The Onion', ['theonion.com']],
-      ['The Beaverton', ['www.thebeaverton.com']],
       ['The Daily Mash', ['www.thedailymash.co.uk']],
     ]);
     const publisherHosts = allowed.get(post.source);
