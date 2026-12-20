@@ -14,6 +14,109 @@ function fixture(submit: OpenClawTelegramBridgeOptions['submit']) {
   });
 }
 
+test('restart command invokes only injected adapter once for observed authorized direct input', async () => {
+  let restarts = 0;
+  let submissions = 0;
+  const bridge = new OpenClawTelegramBridge({
+    allowedIds: new Set(['123']),
+    submit: async () => {
+      submissions++;
+      return { chatId: 123, text: 'URL path' };
+    },
+    restart: async () => {
+      restarts++;
+    },
+  });
+  bridge.observe({ senderId: '123', messageId: '10' }, { channelId: 'telegram' });
+  assert.equal(
+    (await bridge.handle({
+      channel: 'telegram', isGroup: false, senderId: '123', messageId: '10', content: '/waagd_restart',
+    }))?.text,
+    'Restart adapter invoked.',
+  );
+  assert.match(
+    (await bridge.handle({
+      channel: 'telegram', isGroup: false, senderId: '123', messageId: '10', content: '/waagd_restart',
+    }))?.text ?? '',
+    /already handled/,
+  );
+  assert.equal(restarts, 1);
+  assert.equal(submissions, 0);
+});
+
+test('restart identity is terminal across re-observation and adapter rejection', async () => {
+  let restarts = 0;
+  const bridge = new OpenClawTelegramBridge({
+    allowedIds: new Set(['123']), submit: async () => null,
+    restart: async () => { restarts++; throw new Error('ambiguous result'); },
+  });
+  const command = { channel: 'telegram', isGroup: false, senderId: '123', messageId: '11', content: '/waagd_restart' } as const;
+  bridge.observe({ senderId: '123', messageId: '11' }, { channelId: 'telegram' });
+  assert.match((await bridge.handle(command))?.text ?? '', /outcome is unknown/);
+  bridge.observe({ senderId: '123', messageId: '11' }, { channelId: 'telegram' });
+  assert.match((await bridge.handle(command))?.text ?? '', /already handled/);
+  assert.equal(restarts, 1);
+});
+
+test('concurrent and unconfigured restart commands are consumed without submit fallback', async () => {
+  let restarts = 0;
+  let submissions = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const bridge = new OpenClawTelegramBridge({
+    allowedIds: new Set(['123']),
+    submit: async () => { submissions++; return null; },
+    restart: async () => { restarts++; await gate; },
+  });
+  const command = { channel: 'telegram', isGroup: false, senderId: '123', messageId: '12', content: '/waagd_restart' } as const;
+  bridge.observe({ senderId: '123', messageId: '12' }, { channelId: 'telegram' });
+  const first = bridge.handle(command);
+  const second = bridge.handle(command);
+  assert.match((await second)?.text ?? '', /already handled/);
+  release();
+  assert.match((await first)?.text ?? '', /adapter invoked/);
+  const unconfigured = new OpenClawTelegramBridge({ allowedIds: new Set(['123']), submit: async () => { submissions++; return null; } });
+  unconfigured.observe({ senderId: '123', messageId: '13' }, { channelId: 'telegram' });
+  assert.match((await unconfigured.handle({ ...command, messageId: '13' }))?.text ?? '', /target unavailable/);
+  assert.equal(submissions, 0);
+  assert.equal(restarts, 1);
+});
+
+test('restart-like commands and unauthorized/group commands are consumed, never submitted', async () => {
+  let submissions = 0;
+  let restarts = 0;
+  const bridge = new OpenClawTelegramBridge({ allowedIds: new Set(['123']), submit: async () => { submissions++; return null; }, restart: async () => { restarts++; } });
+  const cases = [
+    { channel: 'telegram', isGroup: false, senderId: '999', messageId: '20', content: '/waagd_restart' },
+    { channel: 'telegram', isGroup: true, senderId: '123', messageId: '21', content: '/waagd_restart' },
+    { channel: 'telegram', isGroup: false, senderId: '123', messageId: '22', content: '/waagd_restart now' },
+    { channel: 'telegram', isGroup: false, senderId: '999', messageId: '24', content: '/waagd_restartX' },
+    { channel: 'telegram', isGroup: true, senderId: '123', messageId: '25', content: '/waagd_restartX' },
+    { channel: 'telegram', isGroup: false, senderId: '123', messageId: '26', content: '/waagd_restartX' },
+  ] as const;
+  for (const event of cases) {
+    bridge.observe({ senderId: event.senderId, messageId: event.messageId }, { channelId: 'telegram' });
+    assert.match((await bridge.handle(event))?.text ?? '', /refused/);
+  }
+  bridge.observe({ senderId: '123', messageId: '23', media: [{}] }, { channelId: 'telegram' });
+  assert.match((await bridge.handle({ channel: 'telegram', isGroup: false, senderId: '123', messageId: '23', content: '/waagd_restart' }))?.text ?? '', /media/);
+  assert.equal(submissions, 0);
+  assert.equal(restarts, 0);
+});
+
+test('owner URL submission remains on existing submit path when restart adapter is configured', async () => {
+  let restarts = 0;
+  const submitted: OpenClawTelegramInbound[] = [];
+  const bridge = new OpenClawTelegramBridge({
+    allowedIds: new Set(['123']), restart: async () => { restarts++; },
+    submit: async (event) => { submitted.push(event); return { chatId: 123, text: 'PUBLISHED' }; },
+  });
+  bridge.observe({ senderId: '123', messageId: '100' }, { channelId: 'telegram' });
+  assert.equal((await bridge.handle({ channel: 'telegram', isGroup: false, senderId: '123', messageId: '100', content: 'https://example.com/story' }))?.text, 'PUBLISHED');
+  assert.equal(submitted.length, 1);
+  assert.equal(restarts, 0);
+});
+
 test('OpenClaw Website target permits only explicit, environment-matched origins', () => {
   assert.deepEqual(
     telegramIngressTarget('https://waagd-staging.waagd.workers.dev', 'staging'),
