@@ -145,7 +145,7 @@ export class OpenClawTelegramBridge {
       return refusal('Restart refused: media or restart target unavailable.');
     try {
       await this.restart();
-      return { chatId: Number(senderId), text: 'Restart adapter invoked.' };
+      return { chatId: Number(senderId), text: 'Restart operation completed (application health not verified).' };
     } catch {
       return refusal('Restart refused: adapter failed; outcome is unknown and will not be retried.');
     }

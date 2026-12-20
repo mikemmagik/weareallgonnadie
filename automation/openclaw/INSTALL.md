@@ -42,6 +42,24 @@ Telegram is called integrated.
   production write token in the staging Gateway service environment.
 - Direct file attachments receive `UNSUPPORTED MEDIA`; R2, file downloads and media
   storage are not planned in this release.
+- The fixed `/waagd_restart` operation is disabled unless
+  `WAAGD_TELEGRAM_RESTART_ENABLED=true`. When enabled, it invokes only the
+  operator-installed `~/.local/libexec/waagd-restart-scheduler` executable with
+  zero arguments; no runtime path or target override exists. Local code does not
+  install this executable or prove the target Gateway's identity. Exit status 0
+  reports only that the operation completed, not scheduler health. Its provisional
+  60-second process timeout allows three sequential 15-second subprocess budgets plus
+  startup/cleanup per the contract; it is not a measured host guarantee, and integration
+  must verify the host operation remains within that bound. Timeout and
+  other execution errors are unknown outcomes; the command is not automatically
+  retried. Before invocation, code checks every path component for symlinks,
+  ownership by root or the service UID, and group/other write permission; the leaf
+  must be a regular executable file. Trusted operator/root/service-UID principals
+  must not mutate paths between check and invocation. This mitigates but does not
+  eliminate the pathname check/use race; malicious same-UID/root software is outside
+  this trust model. In-memory duplicate suppression lasts five minutes only: delayed
+  redelivery after expiry or process restart can repeat the operation; this is not
+  exactly-once. Restart does not unpause or replay uncertain deliveries.
 - Keep the Publisher state directory and Worker/Discovery secrets outside Git,
   messages, logs, and model context.
 

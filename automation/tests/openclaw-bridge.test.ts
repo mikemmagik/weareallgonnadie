@@ -32,7 +32,7 @@ test('restart command invokes only injected adapter once for observed authorized
     (await bridge.handle({
       channel: 'telegram', isGroup: false, senderId: '123', messageId: '10', content: '/waagd_restart',
     }))?.text,
-    'Restart adapter invoked.',
+    'Restart operation completed (application health not verified).',
   );
   assert.match(
     (await bridge.handle({
@@ -74,7 +74,7 @@ test('concurrent and unconfigured restart commands are consumed without submit f
   const second = bridge.handle(command);
   assert.match((await second)?.text ?? '', /already handled/);
   release();
-  assert.match((await first)?.text ?? '', /adapter invoked/);
+  assert.match((await first)?.text ?? '', /operation completed/);
   const unconfigured = new OpenClawTelegramBridge({ allowedIds: new Set(['123']), submit: async () => { submissions++; return null; } });
   unconfigured.observe({ senderId: '123', messageId: '13' }, { channelId: 'telegram' });
   assert.match((await unconfigured.handle({ ...command, messageId: '13' }))?.text ?? '', /target unavailable/);

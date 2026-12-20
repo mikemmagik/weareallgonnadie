@@ -54,6 +54,12 @@ export function configuration(env: NodeJS.ProcessEnv = process.env) {
     legacyDailyEnabled: env.WAAGD_ENABLE_LEGACY_DAILY === 'true',
     legacyTelegramPollerEnabled:
       env.WAAGD_ENABLE_LEGACY_TELEGRAM_POLLER === 'true',
+    telegramRestartEnabled: (() => {
+      const value = env.WAAGD_TELEGRAM_RESTART_ENABLED;
+      if (value !== undefined && value !== 'true' && value !== 'false')
+        throw new Error('WAAGD_TELEGRAM_RESTART_ENABLED must be true or false.');
+      return value === 'true';
+    })(),
   };
 }
 export async function loadSources(path?: string): Promise<Source[]> {
